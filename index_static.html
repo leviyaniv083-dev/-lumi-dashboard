@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>בנק לאומי - גרף מסחר יומי</title>
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #f0f2f5;
+      padding: 20px;
+      direction: rtl;
+      color: #2c3e50;
+    }
+    .header { text-align: center; margin-bottom: 16px; }
+    .header h1 { font-size: 24px; font-weight: 700; color: #1a2b4a; }
+    .header .subtitle { color: #7f8c8d; font-size: 13px; margin-top: 4px; }
+
+    .stats-row {
+      display: flex; justify-content: center;
+      gap: 12px; margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .stat-card {
+      background: white; border-radius: 10px;
+      padding: 10px 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+      text-align: center; min-width: 100px;
+    }
+    .stat-card .label { font-size: 11px; color: #95a5a6; margin-bottom: 3px; }
+    .stat-card .value { font-size: 18px; font-weight: 700; }
+    .stat-card.red .value { color: #e74c3c; }
+    .stat-card.green .value { color: #27ae60; }
+    .stat-card.dark .value { color: #2c3e50; }
+
+    /* Account panels */
+    .accounts-row {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 14px; margin-bottom: 16px;
+    }
+    .account-panel {
+      background: white; border-radius: 12px;
+      padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+    }
+    .account-panel.acc1 { border-top: 3px solid #3498db; }
+    .account-panel.acc2 { border-top: 3px solid #9b59b6; }
+
+    .account-panel h3 {
+      font-size: 13px; font-weight: 600; color: #555;
+      margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+    }
+    .acc1 h3 .dot { background: #3498db; }
+    .acc2 h3 .dot { background: #9b59b6; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    .name-input {
+      width: 100%; padding: 7px 10px; border: 1px solid #dde;
+      border-radius: 7px; font-size: 13px; margin-bottom: 10px;
+      font-family: inherit; direction: rtl;
+    }
+    .name-input:focus { outline: none; border-color: #3498db; }
+
+    .trade-form {
+      display: grid; grid-template-columns: 70px 1fr 80px auto auto;
+      gap: 6px; align-items: center;
+    }
+    .trade-form input, .trade-form select {
+      padding: 6px 8px; border: 1px solid #dde; border-radius: 6px;
+      font-size: 12px; font-family: inherit; direction: rtl;
+    }
+    .trade-form input:focus, .trade-form select:focus { outline: none; border-color: #3498db; }
+
+    .btn-buy {
+      padding: 6px 12px; border: none; border-radius: 6px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      background: #27ae60; color: white;
+    }
+    .btn-sell {
+      padding: 6px 12px; border: none; border-radius: 6px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      background: #e74c3c; color: white;
+    }
+    .btn-buy:hover { background: #219a52; }
+    .btn-sell:hover { background: #c0392b; }
+
+    .trades-list {
+      margin-top: 10px; max-height: 120px; overflow-y: auto;
+    }
+    .trade-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 4px 6px; border-radius: 5px; font-size: 11px;
+      margin-bottom: 3px; background: #f8f9fa;
+    }
+    .trade-item .trade-type { font-weight: 700; }
+    .trade-item .trade-type.buy { color: #27ae60; }
+    .trade-item .trade-type.sell { color: #e74c3c; }
+    .trade-item .trade-type.cross { color: #000; }
+    .trade-item .del-btn {
+      background: none; border: none; cursor: pointer;
+      color: #bbb; font-size: 14px; padding: 0 2px;
+    }
+    .trade-item .del-btn:hover { color: #e74c3c; }
+
+    /* Legend */
+    .legend-bar {
+      background: white; border-radius: 10px;
+      padding: 10px 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+      margin-bottom: 14px; display: flex; gap: 20px;
+      flex-wrap: wrap; align-items: center; font-size: 12px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .legend-symbol {
+      width: 14px; height: 14px; display: flex;
+      align-items: center; justify-content: center; font-size: 14px;
+    }
+
+    /* Charts */
+    .chart-box {
+      background: white; border-radius: 14px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      padding: 14px; margin-bottom: 14px;
+    }
+    .chart-title { font-size: 13px; font-weight: 600; color: #555; margin-bottom: 6px; }
+
+    .form-label { font-size: 11px; color: #999; margin-bottom: 2px; }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2px dashed #bdc3c7;
+      border-radius: 12px;
+      padding: 18px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: white;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: #3498db;
+      background: #eaf4fd;
+    }
+    .drop-zone .dz-icon { font-size: 28px; }
+    .drop-zone .dz-text { font-size: 13px; color: #7f8c8d; line-height: 1.4; }
+    .drop-zone .dz-text strong { color: #2c3e50; font-size: 14px; display: block; margin-bottom: 2px; }
+    .drop-zone.success { border-color: #27ae60; background: #eafaf1; }
+    .drop-zone.success .dz-text { color: #27ae60; }
+    .drop-zone.error { border-color: #e74c3c; background: #fdf0ee; }
+    .drop-zone.error .dz-text { color: #e74c3c; }
+    #fileInput { display: none; }
+
+    /* Summary table */
+    .summary-box {
+      background: white; border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+      padding: 14px 16px; margin-bottom: 16px;
+    }
+    .summary-box h4 {
+      font-size: 13px; font-weight: 700; color: #2c3e50;
+      margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+    }
+    .summary-table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+    }
+    .summary-table th {
+      background: #f4f6f8; color: #555; font-weight: 600;
+      padding: 7px 10px; text-align: right;
+      border-bottom: 2px solid #ecf0f1;
+    }
+    .summary-table td {
+      padding: 7px 10px; border-bottom: 1px solid #f0f0f0;
+      color: #2c3e50; vertical-align: middle;
+    }
+    .summary-table tr:last-child td { border-bottom: none; }
+    .summary-table tr:hover td { background: #f8f9fa; }
+    .summary-table .acc1-row td:first-child { border-right: 3px solid #3498db; }
+    .summary-table .acc2-row td:first-child { border-right: 3px solid #9b59b6; }
+    .pnl-pos { color: #27ae60; font-weight: 700; }
+    .pnl-neg { color: #e74c3c; font-weight: 700; }
+    .pnl-zero { color: #95a5a6; font-weight: 600; }
+    .empty-summary { color: #bbb; font-size: 12px; text-align: center; padding: 12px; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>🏦 בנק לאומי (LUMI) — מסחר יומי</h1>
+    <div class="subtitle">נתוני תוך-יום | 10:00–13:03 | רזולוציה של דקה</div>
+  </div>
+
+  <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+    <div class="dz-icon">📂</div>
+    <div class="dz-text">
+      <strong>גרור קובץ Excel / CSV לכאן לעדכון הגרף</strong>
+      לחץ לבחירת קובץ — נתמך: .xlsx, .xls, .csv
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+  </div>
+
+  <div class="stats-row" id="statsRow">
+    <div class="stat-card dark"><div class="label">פתיחה</div><div class="value">7,360</div></div>
+    <div class="stat-card red"><div class="label">סגירה</div><div class="value">7,252</div></div>
+    <div class="stat-card green"><div class="label">שיא</div><div class="value">7,392</div></div>
+    <div class="stat-card red"><div class="label">שפל</div><div class="value">7,244</div></div>
+    <div class="stat-card red"><div class="label">שינוי</div><div class="value">-1.47%</div></div>
+  </div>
+
+  <!-- Account Panels -->
+  <div class="accounts-row">
+    <!-- Account 1 -->
+    <div class="account-panel acc1">
+      <h3><span class="dot"></span> חשבון 1 — ◆ יהלום</h3>
+      <select id="name1" class="name-input">
+        <option value="">— בחר חשבון —</option>
+      </select>
+      <div class="trades-list" id="list1"><div style="font-size:11px;color:#bbb;padding:4px;">בחר חשבון לצפייה בפעילות</div></div>
+    </div>
+
+    <!-- Account 2 -->
+    <div class="account-panel acc2">
+      <h3><span class="dot"></span> חשבון 2 — ▲ משולש</h3>
+      <select id="name2" class="name-input">
+        <option value="">— בחר חשבון —</option>
+      </select>
+      <div class="trades-list" id="list2"><div style="font-size:11px;color:#bbb;padding:4px;">בחר חשבון לצפייה בפעילות</div></div>
+    </div>
+  </div>
+
+  <!-- Summary Table -->
+  <div class="summary-box">
+    <h4>📊 טבלת סיכום פעילות חשבונות</h4>
+    <div id="summaryTable"><div class="empty-summary">בחר חשבון אחד או יותר לצפייה בסיכום</div></div>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend-bar">
+    <strong>מקרא:</strong>
+    <div class="legend-item"><span style="color:#27ae60;font-size:18px;">◆</span> חשבון 1 — קנייה</div>
+    <div class="legend-item"><span style="color:#e74c3c;font-size:18px;">◆</span> חשבון 1 — מכירה</div>
+    <div class="legend-item"><span style="color:#27ae60;font-size:18px;">▲</span> חשבון 2 — קנייה</div>
+    <div class="legend-item"><span style="color:#e74c3c;font-size:18px;">▲</span> חשבון 2 — מכירה</div>
+    <div class="legend-item"><span style="color:#000;font-size:18px;">●</span> עסקה בין החשבונות</div>
+  </div>
+
+  <!-- Price Chart -->
+  <div class="chart-box">
+    <div class="chart-title">שער אחרון לפי דקה + סימוני עסקאות</div>
+    <div id="priceChart"></div>
+  </div>
+
+  <!-- Cumulative Turnover Chart -->
+  <div class="chart-box">
+    <div class="chart-title">תמורה כספית מצטברת (אלפי ₪) — גרף שטח</div>
+    <div id="cumulChart"></div>
+  </div>
+
+<script>
+const times = ["10:00","10:01","10:02","10:03","10:04","10:05","10:06","10:07","10:08","10:09","10:10","10:11","10:12","10:13","10:14","10:15","10:16","10:17","10:18","10:19","10:20","10:21","10:22","10:23","10:24","10:25","10:26","10:27","10:28","10:29","10:30","10:31","10:32","10:33","10:34","10:35","10:36","10:37","10:38","10:39","10:40","10:41","10:42","10:43","10:44","10:45","10:46","10:47","10:48","10:49","10:50","10:51","10:52","10:53","10:54","10:55","10:56","10:57","10:58","10:59","11:00","11:01","11:02","11:03","11:04","11:05","11:06","11:07","11:08","11:09","11:10","11:11","11:12","11:13","11:14","11:15","11:16","11:17","11:18","11:19","11:20","11:21","11:22","11:23","11:24","11:25","11:26","11:27","11:28","11:29","11:30","11:31","11:32","11:33","11:34","11:35","11:36","11:37","11:38","11:39","11:40","11:41","11:42","11:43","11:44","11:45","11:46","11:47","11:48","11:49","11:50","11:51","11:52","11:53","11:54","11:55","11:56","11:57","11:58","11:59","12:00","12:01","12:02","12:03","12:04","12:05","12:06","12:07","12:08","12:09","12:10","12:11","12:12","12:13","12:14","12:15","12:16","12:17","12:18","12:19","12:20","12:21","12:22","12:23","12:24","12:25","12:26","12:27","12:28","12:29","12:30","12:31","12:32","12:33","12:34","12:35","12:36","12:37","12:38","12:39","12:40","12:41","12:42","12:43","12:44","12:45","12:46","12:47","12:48","12:49","12:50","12:51","12:52","12:53","12:54","12:55","12:56","12:57","12:58","12:59","13:00","13:01","13:02","13:03"];
+const prices = [7360,7360,7336,7337,7319,7330,7330,7325,7309,7320,7311,7324,7342,7344,7344,7343,7350,7356,7363,7362,7361,7364,7366,7378,7392,7392,7390,7386,7381,7377,7374,7374,7379,7384,7388,7377,7374,7361,7356,7348,7345,7345,7341,7338,7335,7334,7337,7338,7331,7326,7327,7332,7332,7335,7329,7318,7325,7338,7340,7341,7342,7340,7344,7338,7337,7338,7335,7330,7329,7330,7327,7319,7313,7312,7312,7310,7310,7302,7304,7300,7295,7290,7287,7291,7294,7303,7299,7306,7301,7307,7298,7304,7304,7309,7312,7307,7303,7308,7306,7305,7306,7303,7296,7290,7291,7289,7286,7278,7271,7280,7280,7279,7271,7272,7272,7272,7279,7275,7274,7272,7268,7263,7264,7262,7257,7261,7259,7264,7262,7262,7265,7267,7262,7262,7264,7265,7258,7261,7260,7261,7263,7262,7267,7257,7259,7261,7265,7269,7270,7264,7261,7255,7253,7252,7256,7249,7244,7250,7256,7254,7263,7277,7264,7264,7264,7266,7265,7262,7253,7245,7260,7257,7259,7254,7251,7249,7252,7248,7252,7250,7252,7252,7252,7252];
+const cumulative = [674.7,1666.2,2457.3,4239.8,5488.6,6615.8,7069.6,8096.1,9453.0,10970.4,11820.8,12726.9,13818.9,14189.7,15003.9,15664.3,16002.8,17486.3,18416.9,18958.8,20150.3,20912.1,22210.4,22847.3,24232.9,25404.2,26942.4,27593.3,28092.4,28547.5,28892.5,29596.9,29891.6,30439.0,31051.2,31815.2,31911.5,32456.5,32620.2,32894.0,32957.1,33988.1,34315.4,34693.6,34914.5,35310.4,35935.8,36484.2,36762.3,37089.1,38315.0,38816.2,39034.3,39311.6,39593.5,40501.9,41857.9,42001.3,57288.5,57579.9,58609.7,58906.4,59398.4,61191.4,62053.1,62253.6,62357.7,65177.1,65272.6,65750.0,65842.1,66384.7,66750.1,67726.8,67941.0,68365.6,68515.6,70104.7,70484.0,71554.7,71691.7,72307.6,73028.6,73717.8,73980.4,75172.0,76280.2,76570.0,77071.2,81628.5,81936.5,83247.4,84265.3,84819.6,85421.4,86121.1,86238.3,87333.8,87504.5,88089.2,88368.3,89316.5,89685.3,90392.1,90475.2,90543.0,91083.0,91732.6,93466.5,93881.8,94416.0,95337.7,95534.8,95717.4,96155.8,96191.5,97266.5,97316.6,97318.8,97712.1,98383.5,99294.7,99597.4,100046.2,100362.4,100852.4,101056.5,101355.5,101481.3,101614.3,102136.9,102893.4,103516.2,104365.9,104812.6,105396.9,105940.5,106916.9,107142.2,107526.5,107820.5,107972.9,108531.7,109240.0,109347.4,109492.8,110042.3,111268.2,111864.8,112583.6,113284.5,113702.4,113886.2,113987.4,114668.7,116307.4,117848.3,118398.2,119524.6,120195.6,120731.1,121735.4,122043.4,122188.8,122860.7,122879.6,124034.8,124400.1,124892.6,125666.4,126838.1,127066.2,127608.4,127789.2,128023.8,128845.5,130211.8,130976.8,132326.3,132730.5,133195.9,133939.8,137315.4,138050.0];
+const volumes = [674.7,991.5,791.2,1782.4,1248.8,1127.3,453.8,1026.5,1356.9,1517.4,850.4,906.1,1092.0,370.8,814.1,660.4,338.5,1483.5,930.5,542.0,1191.5,761.8,1298.4,636.9,1385.6,1171.3,1538.1,650.9,499.1,455.0,345.0,704.4,294.7,547.3,612.2,764.0,96.3,545.0,163.7,273.8,63.1,1031.1,327.3,378.2,220.8,395.9,625.4,548.4,278.1,326.8,1225.9,501.2,218.1,277.3,281.9,908.3,1356.0,143.4,15287.2,291.3,1029.8,296.7,492.0,1793.0,861.6,200.5,104.1,2819.5,95.5,477.4,92.0,542.7,365.4,976.7,214.2,424.6,150.0,1589.1,379.3,1070.7,137.0,615.9,721.0,689.2,262.6,1191.6,1108.2,289.8,501.2,4557.3,308.0,1310.8,1017.9,554.3,601.7,699.7,117.2,1095.5,170.7,584.7,279.1,948.2,368.8,706.8,83.0,67.8,540.0,649.6,1734.0,415.2,534.3,921.6,197.1,182.6,438.4,35.7,1075.0,50.1,2.2,393.2,671.5,911.2,302.7,448.8,316.2,490.0,204.1,299.0,125.9,133.0,522.6,756.4,622.9,849.7,446.7,584.3,543.6,976.3,225.3,384.3,294.0,152.4,558.8,708.3,107.4,145.4,549.5,1225.9,596.6,718.9,700.9,417.9,183.7,101.2,681.3,1638.7,1540.9,549.9,1126.4,671.0,535.4,1004.3,308.0,145.4,671.9,18.9,1155.2,365.3,492.5,773.8,1171.6,228.2,542.2,180.8,234.6,821.7,1366.3,765.0,1349.5,404.2,465.4,743.9,3375.6,734.6];
+
+// Account names from data
+const accountNames = ["יניב","מדנס","קרן"];
+
+// Populate both dropdowns
+[1, 2].forEach(acc => {
+  const sel = document.getElementById('name' + acc);
+  accountNames.forEach(name => {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name.trim();
+    sel.appendChild(opt);
+  });
+});
+
+// All trades from Excel data, keyed by account name
+const allTradeData = {"יניב":[{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7351,"qty":283.0,"val":20803.33,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:17","price":7352,"qty":8.0,"val":588.16,"type":"buy","counterparty":""},{"time":"10:51","price":7330,"qty":1396.0,"val":102326.8,"type":"sell","counterparty":""},{"time":"10:51","price":7331,"qty":159.0,"val":11656.29,"type":"sell","counterparty":""},{"time":"10:51","price":7331,"qty":315.0,"val":23092.65,"type":"sell","counterparty":""},{"time":"10:51","price":7332,"qty":64.0,"val":4692.48,"type":"sell","counterparty":""},{"time":"10:51","price":7332,"qty":14.0,"val":1026.48,"type":"sell","counterparty":""},{"time":"10:51","price":7332,"qty":178.0,"val":13050.96,"type":"sell","counterparty":""},{"time":"10:51","price":7331,"qty":56.0,"val":4105.36,"type":"sell","counterparty":""},{"time":"10:51","price":7331,"qty":12.0,"val":879.72,"type":"sell","counterparty":""},{"time":"10:51","price":7332,"qty":15.0,"val":1099.8,"type":"sell","counterparty":""},{"time":"10:51","price":7331,"qty":7.0,"val":513.17,"type":"sell","counterparty":""},{"time":"10:52","price":7334,"qty":10.0,"val":733.4,"type":"sell","counterparty":""},{"time":"10:52","price":7333,"qty":50.0,"val":3666.5,"type":"sell","counterparty":""},{"time":"10:52","price":7332,"qty":581.0,"val":42598.92,"type":"sell","counterparty":""},{"time":"10:52","price":7332,"qty":5.0,"val":366.6,"type":"sell","counterparty":""},{"time":"10:52","price":7332,"qty":2.0,"val":146.64,"type":"sell","counterparty":""},{"time":"10:52","price":7332,"qty":5.0,"val":366.6,"type":"sell","counterparty":""},{"time":"10:52","price":7332,"qty":165.0,"val":12097.8,"type":"sell","counterparty":""},{"time":"10:52","price":7332,"qty":220.0,"val":16130.4,"type":"sell","counterparty":""},{"time":"10:52","price":7332,"qty":28.0,"val":2052.96,"type":"sell","counterparty":""},{"time":"10:52","price":7332,"qty":154.0,"val":11291.28,"type":"sell","counterparty":""},{"time":"10:52","price":7332,"qty":7.0,"val":513.24,"type":"sell","counterparty":""},{"time":"10:52","price":7331,"qty":89.0,"val":6524.59,"type":"sell","counterparty":""},{"time":"10:52","price":7331,"qty":8.0,"val":586.48,"type":"sell","counterparty":""},{"time":"10:52","price":7331,"qty":205.0,"val":15028.55,"type":"sell","counterparty":""},{"time":"10:52","price":7331,"qty":483.0,"val":35408.73,"type":"sell","counterparty":""},{"time":"10:52","price":7331,"qty":607.0,"val":44499.17,"type":"sell","counterparty":""},{"time":"10:52","price":7331,"qty":87.0,"val":6377.97,"type":"sell","counterparty":""},{"time":"10:52","price":7331,"qty":150.0,"val":10996.5,"type":"sell","counterparty":""},{"time":"10:52","price":7330,"qty":119.0,"val":8722.7,"type":"sell","counterparty":""},{"time":"10:53","price":7336,"qty":10.0,"val":733.6,"type":"sell","counterparty":""},{"time":"10:53","price":7336,"qty":119.0,"val":8729.84,"type":"sell","counterparty":""},{"time":"10:53","price":7335,"qty":8.0,"val":586.8,"type":"sell","counterparty":""},{"time":"13:03","price":7252,"qty":150.0,"val":10878.0,"type":"sell","counterparty":""},{"time":"13:03","price":7252,"qty":238.0,"val":17259.76,"type":"sell","counterparty":""},{"time":"13:03","price":7252,"qty":8.0,"val":580.16,"type":"sell","counterparty":""},{"time":"13:03","price":7252,"qty":12.0,"val":870.24,"type":"sell","counterparty":""},{"time":"13:03","price":7252,"qty":13.0,"val":942.76,"type":"sell","counterparty":""}],"מדנס":[{"time":"10:08","price":7306,"qty":14.0,"val":1022.84,"type":"buy","counterparty":"קרן"},{"time":"10:08","price":7310,"qty":184.0,"val":13450.4,"type":"buy","counterparty":"קרן"},{"time":"10:08","price":7310,"qty":230.0,"val":16813.0,"type":"buy","counterparty":"קרן"},{"time":"10:08","price":7306,"qty":137.0,"val":10009.22,"type":"buy","counterparty":"קרן"},{"time":"10:08","price":7321,"qty":79.0,"val":5783.59,"type":"sell","counterparty":"קרן"},{"time":"10:08","price":7321,"qty":259.0,"val":18961.39,"type":"sell","counterparty":"קרן"},{"time":"10:08","price":7323,"qty":405.0,"val":29658.15,"type":"sell","counterparty":"קרן"},{"time":"10:08","price":7322,"qty":18.0,"val":1317.96,"type":"sell","counterparty":"קרן"},{"time":"10:08","price":7328,"qty":116.0,"val":8500.48,"type":"sell","counterparty":"קרן"}],"קרן":[{"time":"10:08","price":7306,"qty":14.0,"val":1022.84,"type":"sell","counterparty":"מדנס"},{"time":"10:08","price":7310,"qty":184.0,"val":13450.4,"type":"sell","counterparty":"מדנס"},{"time":"10:08","price":7310,"qty":230.0,"val":16813.0,"type":"sell","counterparty":"מדנס"},{"time":"10:08","price":7306,"qty":137.0,"val":10009.22,"type":"sell","counterparty":"מדנס"},{"time":"10:08","price":7308,"qty":196.0,"val":14323.68,"type":"buy","counterparty":""},{"time":"10:08","price":7309,"qty":265.0,"val":19368.85,"type":"buy","counterparty":""},{"time":"10:08","price":7308,"qty":710.0,"val":51886.8,"type":"buy","counterparty":""},{"time":"10:08","price":7310,"qty":10.0,"val":731.0,"type":"buy","counterparty":""},{"time":"10:08","price":7309,"qty":21.0,"val":1534.89,"type":"buy","counterparty":""},{"time":"10:08","price":7310,"qty":100.0,"val":7310.0,"type":"buy","counterparty":""},{"time":"10:08","price":7311,"qty":8.0,"val":584.88,"type":"buy","counterparty":""},{"time":"10:08","price":7311,"qty":171.0,"val":12501.81,"type":"buy","counterparty":""},{"time":"10:08","price":7311,"qty":140.0,"val":10235.4,"type":"buy","counterparty":""},{"time":"10:08","price":7311,"qty":427.0,"val":31217.97,"type":"buy","counterparty":""},{"time":"10:08","price":7311,"qty":262.0,"val":19154.82,"type":"buy","counterparty":""},{"time":"10:08","price":7311,"qty":640.0,"val":46790.4,"type":"buy","counterparty":""},{"time":"10:08","price":7312,"qty":1.0,"val":73.12,"type":"buy","counterparty":""},{"time":"10:08","price":7312,"qty":259.0,"val":18938.08,"type":"buy","counterparty":""},{"time":"10:08","price":7314,"qty":163.0,"val":11921.82,"type":"buy","counterparty":""},{"time":"10:08","price":7312,"qty":217.0,"val":15867.04,"type":"buy","counterparty":""},{"time":"10:08","price":7314,"qty":15.0,"val":1097.1,"type":"buy","counterparty":""},{"time":"10:08","price":7315,"qty":33.0,"val":2413.95,"type":"buy","counterparty":""},{"time":"10:08","price":7315,"qty":45.0,"val":3291.75,"type":"buy","counterparty":""},{"time":"10:08","price":7315,"qty":273.0,"val":19969.95,"type":"buy","counterparty":""},{"time":"10:08","price":7316,"qty":30.0,"val":2194.8,"type":"buy","counterparty":""},{"time":"10:08","price":7317,"qty":141.0,"val":10316.97,"type":"buy","counterparty":""},{"time":"10:08","price":7318,"qty":337.0,"val":24661.66,"type":"buy","counterparty":""},{"time":"10:08","price":7318,"qty":663.0,"val":48518.34,"type":"buy","counterparty":""},{"time":"10:08","price":7318,"qty":30.0,"val":2195.4,"type":"buy","counterparty":""},{"time":"10:08","price":7318,"qty":2472.0,"val":180900.96,"type":"buy","counterparty":""},{"time":"10:08","price":7318,"qty":168.0,"val":12294.24,"type":"buy","counterparty":""},{"time":"10:08","price":7319,"qty":2.0,"val":146.38,"type":"buy","counterparty":""},{"time":"10:08","price":7319,"qty":7.0,"val":512.33,"type":"buy","counterparty":""},{"time":"10:08","price":7320,"qty":1367.0,"val":100064.4,"type":"buy","counterparty":""},{"time":"10:08","price":7320,"qty":495.0,"val":36234.0,"type":"buy","counterparty":""},{"time":"10:08","price":7320,"qty":5.0,"val":366.0,"type":"buy","counterparty":""},{"time":"10:08","price":7320,"qty":15.0,"val":1098.0,"type":"buy","counterparty":""},{"time":"10:08","price":7320,"qty":16.0,"val":1171.2,"type":"buy","counterparty":""},{"time":"10:08","price":7321,"qty":176.0,"val":12884.96,"type":"buy","counterparty":""},{"time":"10:08","price":7321,"qty":79.0,"val":5783.59,"type":"buy","counterparty":"מדנס"},{"time":"10:08","price":7321,"qty":259.0,"val":18961.39,"type":"buy","counterparty":"מדנס"},{"time":"10:08","price":7323,"qty":405.0,"val":29658.15,"type":"buy","counterparty":"מדנס"},{"time":"10:08","price":7322,"qty":18.0,"val":1317.96,"type":"buy","counterparty":"מדנס"},{"time":"10:08","price":7328,"qty":116.0,"val":8500.48,"type":"buy","counterparty":"מדנס"},{"time":"10:08","price":7327,"qty":49.0,"val":3590.23,"type":"sell","counterparty":""},{"time":"10:08","price":7324,"qty":251.0,"val":18383.24,"type":"sell","counterparty":""},{"time":"10:08","price":7324,"qty":7.0,"val":512.68,"type":"sell","counterparty":""},{"time":"10:08","price":7325,"qty":45.0,"val":3296.25,"type":"sell","counterparty":""},{"time":"10:09","price":7320,"qty":49.0,"val":3586.8,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":7.0,"val":512.33,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":160.0,"val":11710.4,"type":"sell","counterparty":""},{"time":"10:09","price":7322,"qty":69.0,"val":5052.18,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":607.0,"val":44438.47,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":8.0,"val":585.68,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":189.0,"val":13832.91,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":14.0,"val":1024.66,"type":"sell","counterparty":""},{"time":"10:09","price":7320,"qty":513.0,"val":37551.6,"type":"sell","counterparty":""},{"time":"10:09","price":7320,"qty":192.0,"val":14054.4,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":1.0,"val":73.21,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":8.0,"val":585.68,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":1.0,"val":73.21,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":8.0,"val":585.68,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":155.0,"val":11347.55,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":6.0,"val":439.26,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":2.0,"val":146.42,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":103.0,"val":7540.63,"type":"sell","counterparty":""},{"time":"10:09","price":7321,"qty":335.0,"val":24525.35,"type":"sell","counterparty":""},{"time":"10:09","price":7320,"qty":25.0,"val":1830.0,"type":"sell","counterparty":""},{"time":"10:09","price":7320,"qty":222.0,"val":16250.4,"type":"sell","counterparty":""},{"time":"10:09","price":7320,"qty":818.0,"val":59877.6,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":230.0,"val":16833.7,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":444.0,"val":32496.36,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":368.0,"val":26933.92,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":177.0,"val":12954.63,"type":"sell","counterparty":""},{"time":"10:09","price":7313,"qty":280.0,"val":20476.4,"type":"sell","counterparty":""},{"time":"10:09","price":7313,"qty":17.0,"val":1243.21,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":1420.0,"val":103929.8,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":545.0,"val":39888.55,"type":"sell","counterparty":""},{"time":"10:09","price":7319,"qty":49.0,"val":3586.31,"type":"sell","counterparty":""},{"time":"10:09","price":7318,"qty":49.0,"val":3585.82,"type":"sell","counterparty":""},{"time":"10:09","price":7315,"qty":1000.0,"val":73150.0,"type":"sell","counterparty":""},{"time":"10:09","price":7316,"qty":269.0,"val":19680.04,"type":"sell","counterparty":""},{"time":"10:09","price":7316,"qty":436.0,"val":31897.76,"type":"sell","counterparty":""},{"time":"10:09","price":7316,"qty":25.0,"val":1829.0,"type":"sell","counterparty":""},{"time":"10:09","price":7316,"qty":9.0,"val":658.44,"type":"sell","counterparty":""},{"time":"10:09","price":7316,"qty":341.0,"val":24947.56,"type":"sell","counterparty":""},{"time":"12:27","price":7265,"qty":7.0,"val":508.55,"type":"buy","counterparty":""},{"time":"12:27","price":7265,"qty":119.0,"val":8645.35,"type":"buy","counterparty":""},{"time":"12:27","price":7265,"qty":7.0,"val":508.55,"type":"buy","counterparty":""},{"time":"12:27","price":7265,"qty":45.0,"val":3269.25,"type":"buy","counterparty":""},{"time":"12:27","price":7265,"qty":1691.0,"val":122851.15,"type":"buy","counterparty":""},{"time":"12:27","price":7264,"qty":261.0,"val":18959.04,"type":"buy","counterparty":""},{"time":"12:27","price":7264,"qty":7.0,"val":508.48,"type":"buy","counterparty":""},{"time":"12:27","price":7264,"qty":7.0,"val":508.48,"type":"buy","counterparty":""},{"time":"12:28","price":7268,"qty":273.0,"val":19841.64,"type":"buy","counterparty":""},{"time":"12:28","price":7268,"qty":10.0,"val":726.8,"type":"buy","counterparty":""},{"time":"12:28","price":7268,"qty":7.0,"val":508.76,"type":"buy","counterparty":""},{"time":"12:28","price":7268,"qty":220.0,"val":15989.6,"type":"buy","counterparty":""},{"time":"12:28","price":7268,"qty":274.0,"val":19914.32,"type":"buy","counterparty":""},{"time":"12:28","price":7268,"qty":14.0,"val":1017.52,"type":"buy","counterparty":""},{"time":"12:28","price":7268,"qty":600.0,"val":43608.0,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":27.0,"val":1962.63,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":232.0,"val":16864.08,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":10.0,"val":726.9,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":7.0,"val":508.83,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":225.0,"val":16355.25,"type":"buy","counterparty":""},{"time":"12:28","price":7270,"qty":500.0,"val":36350.0,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":7.0,"val":508.83,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":7.0,"val":508.83,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":7.0,"val":508.83,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":7.0,"val":508.83,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":14.0,"val":1017.66,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":8.0,"val":581.52,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":5000.0,"val":363450.0,"type":"buy","counterparty":""},{"time":"12:28","price":7269,"qty":50.0,"val":3634.5,"type":"buy","counterparty":""},{"time":"12:28","price":7270,"qty":247.0,"val":17956.9,"type":"buy","counterparty":""},{"time":"12:28","price":7270,"qty":220.0,"val":15994.0,"type":"buy","counterparty":""},{"time":"12:28","price":7271,"qty":224.0,"val":16287.04,"type":"buy","counterparty":""},{"time":"12:28","price":7271,"qty":7.0,"val":508.97,"type":"buy","counterparty":""},{"time":"12:28","price":7271,"qty":10.0,"val":727.1,"type":"buy","counterparty":""},{"time":"12:29","price":7260,"qty":7.0,"val":508.2,"type":"buy","counterparty":""},{"time":"12:29","price":7260,"qty":204.0,"val":14810.4,"type":"buy","counterparty":""},{"time":"12:29","price":7260,"qty":7.0,"val":508.2,"type":"buy","counterparty":""},{"time":"12:29","price":7260,"qty":17.0,"val":1234.2,"type":"buy","counterparty":""},{"time":"12:29","price":7260,"qty":483.0,"val":35065.8,"type":"buy","counterparty":""},{"time":"12:29","price":7261,"qty":7.0,"val":508.27,"type":"buy","counterparty":""},{"time":"12:29","price":7261,"qty":10.0,"val":726.1,"type":"buy","counterparty":""},{"time":"12:29","price":7262,"qty":7.0,"val":508.34,"type":"buy","counterparty":""},{"time":"12:29","price":7262,"qty":263.0,"val":19099.06,"type":"buy","counterparty":""},{"time":"12:29","price":7263,"qty":16.0,"val":1162.08,"type":"buy","counterparty":""},{"time":"12:29","price":7263,"qty":7.0,"val":508.41,"type":"buy","counterparty":""},{"time":"12:29","price":7263,"qty":298.0,"val":21643.74,"type":"buy","counterparty":""},{"time":"12:29","price":7263,"qty":1000.0,"val":72630.0,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":7.0,"val":508.48,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":181.0,"val":13147.84,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":11.0,"val":799.04,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":150.0,"val":10896.0,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":70.0,"val":5084.8,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":596.0,"val":43293.44,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":78.0,"val":5665.92,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":15.0,"val":1089.6,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":1000.0,"val":72640.0,"type":"buy","counterparty":""},{"time":"12:29","price":7264,"qty":99.0,"val":7191.36,"type":"buy","counterparty":""},{"time":"12:29","price":7265,"qty":10.0,"val":726.5,"type":"buy","counterparty":""},{"time":"12:29","price":7265,"qty":1512.0,"val":109846.8,"type":"buy","counterparty":""},{"time":"12:29","price":7265,"qty":131.0,"val":9517.15,"type":"buy","counterparty":""},{"time":"12:29","price":7266,"qty":259.0,"val":18818.94,"type":"buy","counterparty":""},{"time":"12:29","price":7266,"qty":18.0,"val":1307.88,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":24.0,"val":1744.32,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":247.0,"val":17951.96,"type":"buy","counterparty":""},{"time":"12:29","price":7267,"qty":220.0,"val":15987.4,"type":"buy","counterparty":""},{"time":"12:29","price":7267,"qty":7.0,"val":508.69,"type":"buy","counterparty":""},{"time":"12:29","price":7267,"qty":497.0,"val":36116.99,"type":"buy","counterparty":""},{"time":"12:29","price":7267,"qty":30.0,"val":2180.1,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":247.0,"val":17951.96,"type":"buy","counterparty":""},{"time":"12:29","price":7267,"qty":28.0,"val":2034.76,"type":"buy","counterparty":""},{"time":"12:29","price":7267,"qty":7.0,"val":508.69,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":154.0,"val":11192.72,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":600.0,"val":43608.0,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":600.0,"val":43608.0,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":195.0,"val":14172.6,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":7.0,"val":508.76,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":16.0,"val":1162.88,"type":"buy","counterparty":""},{"time":"12:29","price":7269,"qty":9.0,"val":654.21,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":210.0,"val":15262.8,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":20.0,"val":1453.6,"type":"buy","counterparty":""},{"time":"12:29","price":7269,"qty":7.0,"val":508.83,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":257.0,"val":18678.76,"type":"buy","counterparty":""},{"time":"12:29","price":7268,"qty":50.0,"val":3634.0,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":7.0,"val":508.27,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":192.0,"val":13939.2,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":1164.0,"val":84506.4,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":7.0,"val":508.2,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":220.0,"val":15972.0,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":100.0,"val":7260.0,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":220.0,"val":15972.0,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":500.0,"val":36300.0,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":198.0,"val":14376.78,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":264.0,"val":19169.04,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":241.0,"val":17499.01,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":7.0,"val":508.34,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":9.0,"val":653.58,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":7.0,"val":508.34,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":64.0,"val":4647.04,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":204.0,"val":14812.44,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":280.0,"val":20330.8,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":278.0,"val":20188.36,"type":"buy","counterparty":""},{"time":"12:30","price":7264,"qty":137.0,"val":9951.68,"type":"buy","counterparty":""},{"time":"12:30","price":7263,"qty":140.0,"val":10168.2,"type":"buy","counterparty":""},{"time":"12:30","price":7263,"qty":220.0,"val":15978.6,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":7.0,"val":508.34,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":220.0,"val":15976.4,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":230.0,"val":16702.6,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":220.0,"val":15976.4,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":230.0,"val":16702.6,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":217.0,"val":15758.54,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":328.0,"val":23819.36,"type":"buy","counterparty":""},{"time":"12:30","price":7262,"qty":226.0,"val":16412.12,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":1462.0,"val":106155.82,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":7.0,"val":508.27,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":15.0,"val":1089.15,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":230.0,"val":16700.3,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":196.0,"val":14231.56,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":197.0,"val":14304.17,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":807.0,"val":58596.27,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":7.0,"val":508.27,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":95.0,"val":6897.0,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":183.0,"val":13285.8,"type":"buy","counterparty":""},{"time":"12:30","price":7261,"qty":7.0,"val":508.27,"type":"buy","counterparty":""},{"time":"12:30","price":7260,"qty":310.0,"val":22506.0,"type":"buy","counterparty":""},{"time":"12:31","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:31","price":7255,"qty":500.0,"val":36275.0,"type":"buy","counterparty":""},{"time":"12:31","price":7255,"qty":10.0,"val":725.5,"type":"buy","counterparty":""},{"time":"12:31","price":7254,"qty":220.0,"val":15958.8,"type":"buy","counterparty":""},{"time":"12:31","price":7254,"qty":15.0,"val":1088.1,"type":"buy","counterparty":""},{"time":"12:31","price":7254,"qty":90.0,"val":6528.6,"type":"buy","counterparty":""},{"time":"12:31","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:31","price":7255,"qty":9.0,"val":652.95,"type":"buy","counterparty":""},{"time":"12:31","price":7255,"qty":100.0,"val":7255.0,"type":"buy","counterparty":""},{"time":"12:31","price":7255,"qty":180.0,"val":13059.0,"type":"buy","counterparty":""},{"time":"12:31","price":7255,"qty":2000.0,"val":145100.0,"type":"buy","counterparty":""},{"time":"12:31","price":7256,"qty":37.0,"val":2684.72,"type":"buy","counterparty":""},{"time":"12:31","price":7256,"qty":10.0,"val":725.6,"type":"buy","counterparty":""},{"time":"12:31","price":7256,"qty":100.0,"val":7256.0,"type":"buy","counterparty":""},{"time":"12:31","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:31","price":7256,"qty":100.0,"val":7256.0,"type":"buy","counterparty":""},{"time":"12:31","price":7257,"qty":302.0,"val":21916.14,"type":"buy","counterparty":""},{"time":"12:31","price":7258,"qty":7.0,"val":508.06,"type":"buy","counterparty":""},{"time":"12:31","price":7257,"qty":298.0,"val":21625.86,"type":"buy","counterparty":""},{"time":"12:31","price":7258,"qty":7.0,"val":508.06,"type":"buy","counterparty":""},{"time":"12:31","price":7258,"qty":66.0,"val":4790.28,"type":"buy","counterparty":""},{"time":"12:31","price":7258,"qty":244.0,"val":17709.52,"type":"buy","counterparty":""},{"time":"12:31","price":7259,"qty":100.0,"val":7259.0,"type":"buy","counterparty":""},{"time":"12:31","price":7259,"qty":309.0,"val":22430.31,"type":"buy","counterparty":""},{"time":"12:31","price":7259,"qty":70.0,"val":5081.3,"type":"buy","counterparty":""},{"time":"12:31","price":7259,"qty":61.0,"val":4427.99,"type":"buy","counterparty":""},{"time":"12:31","price":7260,"qty":17.0,"val":1234.2,"type":"buy","counterparty":""},{"time":"12:31","price":7260,"qty":64.0,"val":4646.4,"type":"buy","counterparty":""},{"time":"12:31","price":7260,"qty":268.0,"val":19456.8,"type":"buy","counterparty":""},{"time":"12:31","price":7260,"qty":239.0,"val":17351.4,"type":"buy","counterparty":""},{"time":"12:31","price":7260,"qty":7.0,"val":508.2,"type":"buy","counterparty":""},{"time":"12:31","price":7260,"qty":197.0,"val":14302.2,"type":"buy","counterparty":""},{"time":"12:31","price":7260,"qty":111.0,"val":8058.6,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":136.0,"val":9864.08,"type":"buy","counterparty":""},{"time":"12:32","price":7252,"qty":157.0,"val":11385.64,"type":"buy","counterparty":""},{"time":"12:32","price":7252,"qty":101.0,"val":7324.52,"type":"buy","counterparty":""},{"time":"12:32","price":7252,"qty":119.0,"val":8629.88,"type":"buy","counterparty":""},{"time":"12:32","price":7252,"qty":48.0,"val":3480.96,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":10.0,"val":725.3,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7252,"qty":239.0,"val":17332.28,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":11.0,"val":797.83,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":488.0,"val":35394.64,"type":"buy","counterparty":""},{"time":"12:32","price":7252,"qty":220.0,"val":15954.4,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7252,"qty":192.0,"val":13923.84,"type":"buy","counterparty":""},{"time":"12:32","price":7252,"qty":3.0,"val":217.56,"type":"buy","counterparty":""},{"time":"12:32","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:32","price":7254,"qty":7.0,"val":507.78,"type":"buy","counterparty":""},{"time":"12:32","price":7254,"qty":234.0,"val":16974.36,"type":"buy","counterparty":""},{"time":"12:32","price":7254,"qty":300.0,"val":21762.0,"type":"buy","counterparty":""},{"time":"12:32","price":7254,"qty":191.0,"val":13855.14,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":204.0,"val":14794.08,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":7.0,"val":507.64,"type":"buy","counterparty":""},{"time":"12:33","price":7251,"qty":465.0,"val":33717.15,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":8.0,"val":580.16,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":222.0,"val":16099.44,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":65.0,"val":4713.8,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":10.0,"val":725.2,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":7.0,"val":507.64,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":10.0,"val":725.2,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":147.0,"val":10660.44,"type":"buy","counterparty":""},{"time":"12:33","price":7253,"qty":10.0,"val":725.3,"type":"buy","counterparty":""},{"time":"12:33","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:33","price":7253,"qty":5.0,"val":362.65,"type":"buy","counterparty":""},{"time":"12:33","price":7253,"qty":2.0,"val":145.06,"type":"buy","counterparty":""},{"time":"12:33","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":213.0,"val":15446.76,"type":"buy","counterparty":""},{"time":"12:33","price":7252,"qty":7.0,"val":507.64,"type":"buy","counterparty":""},{"time":"12:34","price":7253,"qty":245.0,"val":17769.85,"type":"buy","counterparty":""},{"time":"12:34","price":7253,"qty":254.0,"val":18422.62,"type":"buy","counterparty":""},{"time":"12:34","price":7253,"qty":251.0,"val":18205.03,"type":"buy","counterparty":""},{"time":"12:34","price":7254,"qty":7.0,"val":507.78,"type":"buy","counterparty":""},{"time":"12:34","price":7254,"qty":7.0,"val":507.78,"type":"buy","counterparty":""},{"time":"12:34","price":7254,"qty":167.0,"val":12114.18,"type":"buy","counterparty":""},{"time":"12:34","price":7254,"qty":222.0,"val":16103.88,"type":"buy","counterparty":""},{"time":"12:34","price":7254,"qty":222.0,"val":16103.88,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":9.0,"val":652.95,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":10.0,"val":725.5,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":266.0,"val":19298.3,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":259.0,"val":18790.45,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":385.0,"val":27931.75,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":231.0,"val":16759.05,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":200.0,"val":14510.0,"type":"buy","counterparty":""},{"time":"12:34","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:34","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:34","price":7256,"qty":156.0,"val":11319.36,"type":"buy","counterparty":""},{"time":"12:34","price":7256,"qty":171.0,"val":12407.76,"type":"buy","counterparty":""},{"time":"12:34","price":7256,"qty":237.0,"val":17196.72,"type":"buy","counterparty":""},{"time":"12:34","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":210.0,"val":15235.5,"type":"buy","counterparty":""},{"time":"12:34","price":7255,"qty":554.0,"val":40192.7,"type":"buy","counterparty":""},{"time":"12:34","price":7254,"qty":220.0,"val":15958.8,"type":"buy","counterparty":""},{"time":"12:34","price":7254,"qty":96.0,"val":6963.84,"type":"buy","counterparty":""},{"time":"12:34","price":7253,"qty":239.0,"val":17334.67,"type":"buy","counterparty":""},{"time":"12:34","price":7253,"qty":220.0,"val":15956.6,"type":"buy","counterparty":""},{"time":"12:34","price":7253,"qty":192.0,"val":13925.76,"type":"buy","counterparty":""},{"time":"12:34","price":7253,"qty":130.0,"val":9428.9,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":483.0,"val":35027.16,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":7.0,"val":507.64,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":91.0,"val":6599.32,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":7.0,"val":507.64,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":147.0,"val":10660.44,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":294.0,"val":21320.88,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":554.0,"val":40176.08,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":414.0,"val":30023.28,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":779.0,"val":56493.08,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":296.0,"val":21465.92,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":7.0,"val":507.64,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":225.0,"val":16317.0,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":133.0,"val":9645.16,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":169.0,"val":12255.88,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":207.0,"val":15011.64,"type":"buy","counterparty":""},{"time":"12:34","price":7252,"qty":378.0,"val":27412.56,"type":"buy","counterparty":""},{"time":"12:35","price":7246,"qty":861.0,"val":62388.06,"type":"buy","counterparty":""},{"time":"12:35","price":7246,"qty":182.0,"val":13187.72,"type":"buy","counterparty":""},{"time":"12:35","price":7245,"qty":197.0,"val":14272.65,"type":"buy","counterparty":""},{"time":"12:35","price":7245,"qty":750.0,"val":54337.5,"type":"buy","counterparty":""},{"time":"12:35","price":7246,"qty":7.0,"val":507.22,"type":"buy","counterparty":""},{"time":"12:35","price":7248,"qty":11.0,"val":797.28,"type":"buy","counterparty":""},{"time":"12:35","price":7247,"qty":8.0,"val":579.76,"type":"buy","counterparty":""},{"time":"12:35","price":7247,"qty":231.0,"val":16740.57,"type":"buy","counterparty":""},{"time":"12:35","price":7247,"qty":13.0,"val":942.11,"type":"buy","counterparty":""},{"time":"12:35","price":7248,"qty":7.0,"val":507.36,"type":"buy","counterparty":""},{"time":"12:35","price":7248,"qty":175.0,"val":12684.0,"type":"buy","counterparty":""},{"time":"12:35","price":7248,"qty":165.0,"val":11959.2,"type":"buy","counterparty":""},{"time":"12:35","price":7248,"qty":749.0,"val":54287.52,"type":"buy","counterparty":""},{"time":"12:35","price":7248,"qty":95.0,"val":6885.6,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":285.0,"val":20662.5,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":25.0,"val":1812.5,"type":"buy","counterparty":""},{"time":"12:35","price":7248,"qty":156.0,"val":11306.88,"type":"buy","counterparty":""},{"time":"12:35","price":7249,"qty":1000.0,"val":72490.0,"type":"buy","counterparty":""},{"time":"12:35","price":7249,"qty":174.0,"val":12613.26,"type":"buy","counterparty":""},{"time":"12:35","price":7249,"qty":1000.0,"val":72490.0,"type":"buy","counterparty":""},{"time":"12:35","price":7249,"qty":170.0,"val":12323.3,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":68.0,"val":4930.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":707.0,"val":51257.5,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":11.0,"val":797.5,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":10.0,"val":725.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":137.0,"val":9932.5,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":148.0,"val":10730.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":500.0,"val":36250.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":138.0,"val":10005.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":100.0,"val":7250.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":60.0,"val":4350.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":35.0,"val":2537.5,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":616.0,"val":44660.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":200.0,"val":14500.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":10.0,"val":725.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":1034.0,"val":74965.0,"type":"buy","counterparty":""},{"time":"12:35","price":7250,"qty":20.0,"val":1450.0,"type":"buy","counterparty":""},{"time":"12:35","price":7251,"qty":222.0,"val":16097.22,"type":"buy","counterparty":""},{"time":"12:35","price":7251,"qty":223.0,"val":16169.73,"type":"buy","counterparty":""},{"time":"12:35","price":7251,"qty":139.0,"val":10078.89,"type":"buy","counterparty":""},{"time":"12:35","price":7251,"qty":716.0,"val":51917.16,"type":"buy","counterparty":""},{"time":"12:35","price":7251,"qty":9535.0,"val":691382.85,"type":"buy","counterparty":""},{"time":"12:35","price":7252,"qty":290.0,"val":21030.8,"type":"buy","counterparty":""},{"time":"12:35","price":7252,"qty":500.0,"val":36260.0,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":317.0,"val":22992.01,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":344.0,"val":24950.32,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":10.0,"val":725.3,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":10.0,"val":725.3,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":184.0,"val":13345.52,"type":"buy","counterparty":""},{"time":"12:35","price":7253,"qty":23.0,"val":1668.19,"type":"buy","counterparty":""},{"time":"12:36","price":7252,"qty":10.0,"val":725.2,"type":"buy","counterparty":""},{"time":"12:36","price":7250,"qty":242.0,"val":17545.0,"type":"buy","counterparty":""},{"time":"12:36","price":7250,"qty":186.0,"val":13485.0,"type":"buy","counterparty":""},{"time":"12:36","price":7251,"qty":7.0,"val":507.57,"type":"buy","counterparty":""},{"time":"12:36","price":7251,"qty":198.0,"val":14356.98,"type":"buy","counterparty":""},{"time":"12:36","price":7250,"qty":348.0,"val":25230.0,"type":"buy","counterparty":""},{"time":"12:36","price":7250,"qty":220.0,"val":15950.0,"type":"buy","counterparty":""},{"time":"12:36","price":7250,"qty":1353.0,"val":98092.5,"type":"buy","counterparty":""},{"time":"12:36","price":7249,"qty":554.0,"val":40159.46,"type":"buy","counterparty":""},{"time":"12:36","price":7249,"qty":220.0,"val":15947.8,"type":"buy","counterparty":""},{"time":"12:36","price":7248,"qty":133.0,"val":9639.84,"type":"buy","counterparty":""},{"time":"12:36","price":7248,"qty":1355.0,"val":98210.4,"type":"buy","counterparty":""},{"time":"12:36","price":7247,"qty":220.0,"val":15943.4,"type":"buy","counterparty":""},{"time":"12:36","price":7247,"qty":220.0,"val":15943.4,"type":"buy","counterparty":""},{"time":"12:36","price":7246,"qty":221.0,"val":16013.66,"type":"buy","counterparty":""},{"time":"12:36","price":7245,"qty":1060.0,"val":76797.0,"type":"buy","counterparty":""},{"time":"12:36","price":7245,"qty":11.0,"val":796.95,"type":"buy","counterparty":""},{"time":"12:36","price":7245,"qty":244.0,"val":17677.8,"type":"buy","counterparty":""},{"time":"12:36","price":7245,"qty":220.0,"val":15939.0,"type":"buy","counterparty":""},{"time":"12:36","price":7245,"qty":1354.0,"val":98097.3,"type":"buy","counterparty":""},{"time":"12:36","price":7245,"qty":216.0,"val":15649.2,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":220.0,"val":15936.8,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":95.0,"val":6881.8,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":227.0,"val":16443.88,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":227.0,"val":16443.88,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":400.0,"val":28976.0,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":7.0,"val":507.08,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":193.0,"val":13978.99,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":235.0,"val":17021.05,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":450.0,"val":32593.5,"type":"buy","counterparty":""},{"time":"12:36","price":7240,"qty":76.0,"val":5502.4,"type":"buy","counterparty":""},{"time":"12:36","price":7240,"qty":162.0,"val":11728.8,"type":"buy","counterparty":""},{"time":"12:36","price":7241,"qty":110.0,"val":7965.1,"type":"buy","counterparty":""},{"time":"12:36","price":7241,"qty":187.0,"val":13540.67,"type":"buy","counterparty":""},{"time":"12:36","price":7241,"qty":8.0,"val":579.28,"type":"buy","counterparty":""},{"time":"12:36","price":7241,"qty":47.0,"val":3403.27,"type":"buy","counterparty":""},{"time":"12:36","price":7241,"qty":138.0,"val":9992.58,"type":"buy","counterparty":""},{"time":"12:36","price":7242,"qty":7.0,"val":506.94,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":127.0,"val":9199.88,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":10.0,"val":724.3,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":7.0,"val":507.01,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":2554.0,"val":184986.22,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":13.0,"val":941.72,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":7.0,"val":507.01,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":276.0,"val":19990.68,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":7.0,"val":507.08,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":769.0,"val":55698.67,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":418.0,"val":30275.74,"type":"buy","counterparty":""},{"time":"12:36","price":7242,"qty":976.0,"val":70681.92,"type":"buy","counterparty":""},{"time":"12:36","price":7242,"qty":7.0,"val":506.94,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":7.0,"val":507.01,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":133.0,"val":9633.19,"type":"buy","counterparty":""},{"time":"12:36","price":7242,"qty":220.0,"val":15932.4,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":7.0,"val":507.08,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":410.0,"val":29696.3,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":244.0,"val":17672.92,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":554.0,"val":40131.76,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":209.0,"val":15139.96,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":545.0,"val":39474.35,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":603.0,"val":43675.29,"type":"buy","counterparty":""},{"time":"12:36","price":7242,"qty":84.0,"val":6083.28,"type":"buy","counterparty":""},{"time":"12:36","price":7242,"qty":16.0,"val":1158.72,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":96.0,"val":6953.28,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":112.0,"val":8112.16,"type":"buy","counterparty":""},{"time":"12:36","price":7243,"qty":7.0,"val":507.01,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":7.0,"val":507.08,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":660.0,"val":47810.4,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":101.0,"val":7316.44,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":155.0,"val":11228.2,"type":"buy","counterparty":""},{"time":"12:36","price":7244,"qty":547.0,"val":39624.68,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":7.0,"val":507.57,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":7.0,"val":507.57,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":7.0,"val":507.57,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":7.0,"val":507.57,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":276.0,"val":20012.76,"type":"buy","counterparty":""},{"time":"12:37","price":7248,"qty":363.0,"val":26310.24,"type":"buy","counterparty":""},{"time":"12:37","price":7250,"qty":358.0,"val":25955.0,"type":"buy","counterparty":""},{"time":"12:37","price":7250,"qty":194.0,"val":14065.0,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":10.0,"val":725.1,"type":"buy","counterparty":""},{"time":"12:37","price":7249,"qty":227.0,"val":16455.23,"type":"buy","counterparty":""},{"time":"12:37","price":7249,"qty":220.0,"val":15947.8,"type":"buy","counterparty":""},{"time":"12:37","price":7249,"qty":234.0,"val":16962.66,"type":"buy","counterparty":""},{"time":"12:37","price":7248,"qty":198.0,"val":14351.04,"type":"buy","counterparty":""},{"time":"12:37","price":7248,"qty":569.0,"val":41241.12,"type":"buy","counterparty":""},{"time":"12:37","price":7249,"qty":1.0,"val":72.49,"type":"buy","counterparty":""},{"time":"12:37","price":7249,"qty":221.0,"val":16020.29,"type":"buy","counterparty":""},{"time":"12:37","price":7249,"qty":388.0,"val":28126.12,"type":"buy","counterparty":""},{"time":"12:37","price":7250,"qty":12.0,"val":870.0,"type":"buy","counterparty":""},{"time":"12:37","price":7250,"qty":22.0,"val":1595.0,"type":"buy","counterparty":""},{"time":"12:37","price":7250,"qty":1623.0,"val":117667.5,"type":"buy","counterparty":""},{"time":"12:37","price":7250,"qty":2000.0,"val":145000.0,"type":"buy","counterparty":""},{"time":"12:37","price":7252,"qty":136.0,"val":9862.72,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":7.0,"val":507.57,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":8.0,"val":580.08,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":14.0,"val":1015.14,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":14.0,"val":1015.14,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":215.0,"val":15589.65,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":40.0,"val":2900.4,"type":"buy","counterparty":""},{"time":"12:37","price":7251,"qty":14.0,"val":1015.14,"type":"buy","counterparty":""},{"time":"12:37","price":7252,"qty":193.0,"val":13996.36,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":487.0,"val":35322.11,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":132.0,"val":9573.96,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":2446.0,"val":177408.38,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":223.0,"val":16174.19,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":396.0,"val":28721.88,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":36.0,"val":2611.08,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":87.0,"val":6310.11,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":10.0,"val":725.4,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":234.0,"val":16974.36,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":10.0,"val":725.4,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":277.0,"val":20096.35,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:38","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:38","price":7256,"qty":251.0,"val":18212.56,"type":"buy","counterparty":""},{"time":"12:38","price":7256,"qty":213.0,"val":15455.28,"type":"buy","counterparty":""},{"time":"12:38","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":522.0,"val":37871.1,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":10.0,"val":725.4,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":10.0,"val":725.4,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":64.0,"val":4643.2,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":392.0,"val":28439.6,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":544.0,"val":39467.2,"type":"buy","counterparty":""},{"time":"12:38","price":7252,"qty":118.0,"val":8557.36,"type":"buy","counterparty":""},{"time":"12:38","price":7252,"qty":222.0,"val":16099.44,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":13.0,"val":943.02,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":13.0,"val":943.02,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":7.0,"val":507.78,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":174.0,"val":12621.96,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":49.0,"val":3554.46,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":52.0,"val":3771.56,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":393.0,"val":28504.29,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":7.0,"val":507.78,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":211.0,"val":15308.05,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":162.0,"val":11753.1,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":127.0,"val":9213.85,"type":"buy","counterparty":""},{"time":"12:38","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":133.0,"val":9647.82,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":7.0,"val":507.78,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":235.0,"val":17046.9,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":1709.0,"val":123970.86,"type":"buy","counterparty":""},{"time":"12:38","price":7254,"qty":1000.0,"val":72540.0,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":392.0,"val":28431.76,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":7.0,"val":507.71,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":414.0,"val":30027.42,"type":"buy","counterparty":""},{"time":"12:38","price":7253,"qty":128.0,"val":9283.84,"type":"buy","counterparty":""},{"time":"12:38","price":7252,"qty":665.0,"val":48225.8,"type":"buy","counterparty":""},{"time":"12:38","price":7252,"qty":312.0,"val":22626.24,"type":"buy","counterparty":""},{"time":"12:38","price":7252,"qty":7.0,"val":507.64,"type":"buy","counterparty":""},{"time":"12:38","price":7252,"qty":7.0,"val":507.64,"type":"buy","counterparty":""},{"time":"12:38","price":7252,"qty":1352.0,"val":98047.04,"type":"buy","counterparty":""},{"time":"12:38","price":7251,"qty":207.0,"val":15009.57,"type":"buy","counterparty":""},{"time":"12:38","price":7251,"qty":644.0,"val":46696.44,"type":"buy","counterparty":""},{"time":"12:38","price":7251,"qty":154.0,"val":11166.54,"type":"buy","counterparty":""},{"time":"12:38","price":7251,"qty":7.0,"val":507.57,"type":"buy","counterparty":""},{"time":"12:38","price":7251,"qty":195.0,"val":14139.45,"type":"buy","counterparty":""},{"time":"12:39","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:39","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:39","price":7255,"qty":7.0,"val":507.85,"type":"buy","counterparty":""},{"time":"12:39","price":7255,"qty":298.0,"val":21619.9,"type":"buy","counterparty":""},{"time":"12:39","price":7255,"qty":590.0,"val":42804.5,"type":"buy","counterparty":""},{"time":"12:39","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:39","price":7256,"qty":7.0,"val":507.92,"type":"buy","counterparty":""},{"time":"12:39","price":7255,"qty":220.0,"val":15961.0,"type":"buy","counterparty":""},{"time":"12:39","price":7255,"qty":96.0,"val":6964.8,"type":"buy","counterparty":""},{"time":"12:39","price":7255,"qty":228.0,"val":16541.4,"type":"buy","counterparty":""},{"time":"12:39","price":7255,"qty":208.0,"val":15090.4,"type":"buy","counterparty":""},{"time":"12:39","price":7254,"qty":504.0,"val":36560.16,"type":"buy","counterparty":""},{"time":"12:39","price":7254,"qty":7.0,"val":507.78,"type":"buy","counterparty":""},{"time":"12:39","price":7254,"qty":7.0,"val":507.78,"type":"buy","counterparty":""},{"time":"12:39","price":7254,"qty":534.0,"val":38736.36,"type":"buy","counterparty":""},{"time":"12:39","price":7254,"qty":404.0,"val":29306.16,"type":"buy","counterparty":""},{"time":"12:39","price":7254,"qty":221.0,"val":16031.34,"type":"buy","counterparty":""},{"time":"12:39","price":7252,"qty":108.0,"val":7832.16,"type":"buy","counterparty":""},{"time":"12:39","price":7252,"qty":242.0,"val":17549.84,"type":"buy","counterparty":""},{"time":"12:39","price":7252,"qty":180.0,"val":13053.6,"type":"buy","counterparty":""}]};
+
+// Active trades per slot (loaded from data on selection)
+let trades = { 1: [], 2: [] };
+
+function getAccountName(acc) {
+  return document.getElementById('name' + acc).value.trim() || ('חשבון ' + acc);
+}
+
+function isCrossTradeWith(tr, otherName) {
+  return tr.counterparty && tr.counterparty.trim() === otherName.trim();
+}
+
+function renderTradeList(acc) {
+  const list = document.getElementById('list' + acc);
+  const tArr = trades[acc];
+  const otherName = getAccountName(acc === 1 ? 2 : 1);
+  if (!tArr || tArr.length === 0) {
+    list.innerHTML = '<div style="font-size:11px;color:#bbb;padding:4px;">אין עסקאות</div>';
+    return;
+  }
+  // Show summary only (too many rows to list individually)
+  const buys  = tArr.filter(t => t.type === 'buy');
+  const sells = tArr.filter(t => t.type === 'sell');
+  const cross = tArr.filter(t => isCrossTradeWith(t, otherName));
+  list.innerHTML = `
+    <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;padding:4px 0">
+      <span style="color:#27ae60;font-weight:600">🟢 קניות: ${buys.length}</span>
+      <span style="color:#e74c3c;font-weight:600">🔴 מכירות: ${sells.length}</span>
+      ${cross.length ? `<span style="color:#000;font-weight:600">⚫ בין-חשבוני: ${cross.length}</span>` : ''}
+    </div>`;
+}
+
+function fmt(n)     { return Number(n).toLocaleString('he-IL', {maximumFractionDigits: 0}); }
+function fmtP(n)    { return Number(n).toLocaleString('he-IL', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+function fmtMoney(n){ return '₪' + Number(n).toLocaleString('he-IL', {maximumFractionDigits: 0}); }
+function fmtPct(n)  { return isFinite(n) ? n.toFixed(1) + '%' : '—'; }
+
+function calcSummary(tArr, crossName) {
+  if (!tArr || !tArr.length) return null;
+
+  const buys  = tArr.filter(t => t.type === 'buy');
+  const sells = tArr.filter(t => t.type === 'sell');
+
+  const buyQty  = buys.reduce((s, t) => s + (t.qty || 0), 0);
+  const buyVal  = buys.reduce((s, t) => s + (t.val || 0), 0);
+  const sellQty = sells.reduce((s, t) => s + (t.qty || 0), 0);
+  const sellVal = sells.reduce((s, t) => s + (t.val || 0), 0);
+
+  const avgBuy  = buyQty  ? buyVal  / buyQty  : 0;
+  const avgSell = sellQty ? sellVal / sellQty : 0;
+
+  const allTimes = tArr.map(t => t.time).sort();
+  const timeFrom = allTimes[0] || '—';
+  const timeTo   = allTimes[allTimes.length - 1] || '—';
+
+  // Cross-account quantities (where counterparty === the other selected account)
+  const crossBuyQty  = crossName
+    ? buys.filter(t => t.counterparty && t.counterparty.trim() === crossName.trim())
+          .reduce((s, t) => s + (t.qty || 0), 0)
+    : 0;
+  const crossSellQty = crossName
+    ? sells.filter(t => t.counterparty && t.counterparty.trim() === crossName.trim())
+           .reduce((s, t) => s + (t.qty || 0), 0)
+    : 0;
+  const crossBuyPct  = buyQty  ? (crossBuyQty  / buyQty)  * 100 : 0;
+  const crossSellPct = sellQty ? (crossSellQty / sellQty) * 100 : 0;
+
+  // P&L: prices in chart are agorot → convert to ₪
+  const lastPrice  = prices[prices.length - 1] / 100;
+  const netQty     = buyQty - sellQty;
+  const closedQty  = Math.min(buyQty, sellQty);
+  const realized   = closedQty * (avgSell - avgBuy);
+  const unrealized = netQty > 0
+    ? netQty * (lastPrice - avgBuy)
+    : netQty < 0
+      ? Math.abs(netQty) * (avgSell - lastPrice)
+      : 0;
+  const pnl = realized + unrealized;
+
+  return {
+    buyQty, buyVal, avgBuy,
+    sellQty, sellVal, avgSell,
+    crossBuyQty, crossBuyPct,
+    crossSellQty, crossSellPct,
+    timeFrom, timeTo,
+    netQty, realized, unrealized, pnl, lastPrice
+  };
+}
+
+function renderSummaryTable() {
+  const container = document.getElementById('summaryTable');
+  if (!container) return;
+
+  const name1 = document.getElementById('name1').value;
+  const name2 = document.getElementById('name2').value;
+
+  const rows = [];
+  [[1, name1, name2], [2, name2, name1]].forEach(([acc, name, otherName]) => {
+    if (!name) return;
+    const tArr = trades[acc];
+    if (!tArr || !tArr.length) return;
+    const s = calcSummary(tArr, otherName || null);
+    if (!s) return;
+    rows.push({ acc, name, otherName, ...s });
+  });
+
+  if (!rows.length) {
+    container.innerHTML = '<div class="empty-summary">בחר חשבון אחד או יותר לצפייה בסיכום</div>';
+    return;
+  }
+
+  const hasCross  = rows.some(r => r.otherName);
+  const pnlClass  = v => v > 0 ? 'pnl-pos' : v < 0 ? 'pnl-neg' : 'pnl-zero';
+  const pnlSign   = v => v > 0 ? '+' : '';
+  const lastP     = prices[prices.length - 1] / 100;
+
+  container.innerHTML = `
+    <div style="overflow-x:auto">
+    <table class="summary-table">
+      <thead>
+        <tr>
+          <th>חשבון</th>
+          <th>קניות (יח')</th>
+          <th>שווי קניות</th>
+          <th>שער קנייה ממוצע</th>
+          ${hasCross ? '<th>% קניות במפגש</th>' : ''}
+          <th>מכירות (יח')</th>
+          <th>שווי מכירות</th>
+          <th>שער מכירה ממוצע</th>
+          ${hasCross ? '<th>% מכירות במפגש</th>' : ''}
+          <th>טווח שעות</th>
+          <th>פוזיציה פתוחה</th>
+          <th>P&L ממומש</th>
+          <th>P&L לא ממומש</th>
+          <th>P&L כולל</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `
+          <tr class="acc${r.acc}-row">
+            <td><strong>${r.name}</strong></td>
+            <td>${fmt(r.buyQty)}</td>
+            <td>${fmtMoney(r.buyVal)}</td>
+            <td>${r.buyQty ? fmtP(r.avgBuy) : '—'}</td>
+            ${hasCross ? `<td style="text-align:center">
+              ${r.crossBuyQty > 0
+                ? `<span title="${fmt(r.crossBuyQty)} יח' מתוך ${fmt(r.buyQty)}" style="font-weight:600;color:#2980b9">${fmtPct(r.crossBuyPct)}</span>`
+                : '<span style="color:#ccc">—</span>'}
+            </td>` : ''}
+            <td>${fmt(r.sellQty)}</td>
+            <td>${fmtMoney(r.sellVal)}</td>
+            <td>${r.sellQty ? fmtP(r.avgSell) : '—'}</td>
+            ${hasCross ? `<td style="text-align:center">
+              ${r.crossSellQty > 0
+                ? `<span title="${fmt(r.crossSellQty)} יח' מתוך ${fmt(r.sellQty)}" style="font-weight:600;color:#9b59b6">${fmtPct(r.crossSellPct)}</span>`
+                : '<span style="color:#ccc">—</span>'}
+            </td>` : ''}
+            <td style="white-space:nowrap">${r.timeFrom} – ${r.timeTo}</td>
+            <td>${r.netQty > 0 ? '+' : ''}${fmt(r.netQty)} יח'</td>
+            <td class="${pnlClass(r.realized)}">${pnlSign(r.realized)}${fmtMoney(r.realized)}</td>
+            <td class="${pnlClass(r.unrealized)}">${pnlSign(r.unrealized)}${fmtMoney(r.unrealized)}</td>
+            <td class="${pnlClass(r.pnl)}" style="font-size:13px;font-weight:700">${pnlSign(r.pnl)}${fmtMoney(r.pnl)}</td>
+          </tr>`).join('')}
+      </tbody>
+    </table>
+    </div>
+    <div style="font-size:10px;color:#aaa;margin-top:6px;padding:0 2px">
+      שערים ב-₪ (אגורות ÷ 100) &nbsp;|&nbsp; שיעור אגורה אחרונה: ₪${lastP.toFixed(2)} &nbsp;|&nbsp;
+      % במפגש = יח' שנסחרו בין שני החשבונות ÷ סה"כ יח' (ריחוף על האחוז לפרטים)
+    </div>`;
+}
+
+// Load trades from data when account selected
+function onAccountChange(acc) {
+  const name = document.getElementById('name' + acc).value;
+  trades[acc] = name ? (allTradeData[name] || []) : [];
+  renderTradeList(acc);
+  renderTradeList(acc === 1 ? 2 : 1);
+  renderSummaryTable();
+  redrawChart();
+}
+
+document.getElementById('name1').addEventListener('change', () => onAccountChange(1));
+document.getElementById('name2').addEventListener('change', () => onAccountChange(2));
+
+function buildTraceMarkers() {
+  const traces = [];
+  const name2 = getAccountName(2);
+  const name1 = getAccountName(1);
+
+  [1, 2].forEach(acc => {
+    const shape = acc === 1 ? 'diamond' : 'triangle-up';
+    const name  = acc === 1 ? name1 : name2;
+    const otherName = acc === 1 ? name2 : name1;
+    const tArr = trades[acc];
+    if (!tArr || !tArr.length) return;
+
+    // Buys — not cross
+    const buys = tArr.filter(t => t.type === 'buy' && !isCrossTradeWith(t, otherName));
+    if (buys.length) traces.push({
+      type: 'scatter', mode: 'markers',
+      x: buys.map(t => t.time), y: buys.map(t => t.price),
+      name: `${name} — קנייה`,
+      marker: { symbol: shape, size: 11, color: '#27ae60', line: { color: '#1a7a40', width: 1.5 } },
+      hovertemplate: `<b>${name} קנייה</b><br>שעה: %{x}<br>שער: %{y:,}<extra></extra>`
+    });
+
+    // Sells — not cross
+    const sells = tArr.filter(t => t.type === 'sell' && !isCrossTradeWith(t, otherName));
+    if (sells.length) traces.push({
+      type: 'scatter', mode: 'markers',
+      x: sells.map(t => t.time), y: sells.map(t => t.price),
+      name: `${name} — מכירה`,
+      marker: { symbol: shape, size: 11, color: '#e74c3c', line: { color: '#a93226', width: 1.5 } },
+      hovertemplate: `<b>${name} מכירה</b><br>שעה: %{x}<br>שער: %{y:,}<extra></extra>`
+    });
+  });
+
+  // Cross-account trades — from BOTH sides, deduplicated by time+price
+  const crossSet = new Set();
+  const crossPoints = [];
+  [1, 2].forEach(acc => {
+    const otherName = getAccountName(acc === 1 ? 2 : 1);
+    (trades[acc] || []).forEach(tr => {
+      if (isCrossTradeWith(tr, otherName)) {
+        const key = `${tr.time}_${tr.price}`;
+        if (!crossSet.has(key)) { crossSet.add(key); crossPoints.push(tr); }
+      }
+    });
+  });
+
+  if (crossPoints.length) traces.push({
+    type: 'scatter', mode: 'markers',
+    x: crossPoints.map(t => t.time), y: crossPoints.map(t => t.price),
+    name: `עסקה בין ${name1} ל-${name2}`,
+    marker: { symbol: 'circle', size: 13, color: '#000', line: { color: '#333', width: 1 } },
+    hovertemplate: `<b>⚫ עסקה בין-חשבונית</b><br>שעה: %{x}<br>שער: %{y:,}<extra></extra>`
+  });
+
+  return traces;
+}
+
+const config = {
+  responsive: true, displayModeBar: true,
+  modeBarButtonsToRemove: ['lasso2d','select2d'],
+  toImageButtonOptions: { format: 'png', filename: 'לאומי_שער' }
+};
+
+function getPriceLayout() {
+  return {
+    font: { family: 'Segoe UI, Arial, sans-serif', size: 12 },
+    paper_bgcolor: 'white', plot_bgcolor: '#fafafa',
+    height: 380,
+    margin: { t: 10, r: 20, b: 50, l: 70 },
+    xaxis: { title: 'שעה', tickangle: -45, tickfont: { size: 10 }, gridcolor: '#ecf0f1', nticks: 20, showgrid: true },
+    yaxis: { title: "שער (אג')", tickformat: ',', gridcolor: '#ecf0f1', showgrid: true, autorange: false, range: [7200, 7430] },
+    legend: { orientation: 'h', y: -0.28, font: { size: 11 } },
+    hovermode: 'x unified',
+  };
+}
+
+function redrawChart() {
+  const priceTrace = {
+    type: 'scatter', mode: 'lines',
+    x: times, y: prices, name: 'שער לאומי',
+    line: { color: '#e74c3c', width: 2 },
+    fill: 'tonexty', fillcolor: 'rgba(231,76,60,0.05)',
+    hovertemplate: '<b>%{x}</b><br>שער: %{y:,}<extra></extra>'
+  };
+  const openLine = {
+    type: 'scatter', mode: 'lines',
+    x: [times[0], times[times.length-1]], y: [prices[0], prices[0]],
+    name: 'שער פתיחה',
+    line: { color: '#95a5a6', width: 1, dash: 'dash' },
+    hoverinfo: 'skip'
+  };
+
+  const allPrices = [...prices];
+  const layout = getPriceLayout();
+  const pad = 30;
+  layout.yaxis.range = [Math.min(...allPrices) - pad, Math.max(...allPrices) + pad];
+
+  Plotly.react('priceChart', [priceTrace, openLine, ...buildTraceMarkers()], layout, config);
+}
+
+// Initial draw
+redrawChart();
+
+// ── File drop / upload ──────────────────────────────────────────────────────
+function processWorkbook(wb) {
+  try {
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+  console.log('Rows parsed:', rows.length, '| First row keys:', rows.length ? Object.keys(rows[0]) : []);
+  if (!rows.length) { setDropState('error', '⚠️ הקובץ ריק או בפורמט לא מוכר'); return; }
+
+  // Map trimmed name → original key (handles trailing spaces in Hebrew Excel headers)
+  const origKeys = Object.keys(rows[0]);
+  const colMap = {};
+  origKeys.forEach(k => { colMap[k.trim()] = k; });
+  const findCol = (...opts) => {
+    const trimmed = Object.keys(colMap).find(c => opts.some(o => c.includes(o)));
+    return trimmed ? colMap[trimmed] : null;
+  };
+
+  const timeCol   = findCol('שעה');
+  const priceCol  = findCol('שער');
+  const qtyCol    = findCol('יחידות', 'ביחידות');
+  const valCol    = findCol('מחזור המסחר', 'מחזור ה');
+  const buyerCol  = findCol('קונה');
+  const sellerCol = findCol('מוכר');
+
+  console.log('Columns found:', {timeCol, priceCol, qtyCol, valCol, buyerCol, sellerCol});
+
+  if (!timeCol || !priceCol) {
+    setDropState('error', '⚠️ עמודות חסרות. נמצאו: ' + origKeys.map(k=>'"'+k+'"').join(', '));
+    return;
+  }
+
+  const normalize = s => String(s || '').trim().replace(/מדננס/g, 'מדנס');
+
+  const parsed = rows.map(r => {
+    const rawTime = String(r[timeCol] || '').trim();
+    let tStr = '';
+    if (/^\d+(\.\d+)?$/.test(rawTime)) {
+      const frac = parseFloat(rawTime) % 1;
+      const totalSec = Math.round(frac * 86400);
+      const hh = String(Math.floor(totalSec / 3600)).padStart(2,'0');
+      const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2,'0');
+      tStr = `${hh}:${mm}`;
+    } else {
+      const m = rawTime.match(/(\d{1,2}):(\d{2})/);
+      tStr = m ? m[1].padStart(2,'0') + ':' + m[2] : '';
+    }
+    return {
+      time:   tStr,
+      price:  parseInt(r[priceCol])  || 0,
+      qty:    qtyCol ? (parseFloat(r[qtyCol])  || 0) : 0,
+      val:    valCol ? (parseFloat(r[valCol])  || 0) : 0,
+      buyer:  buyerCol  ? normalize(r[buyerCol])  : '',
+      seller: sellerCol ? normalize(r[sellerCol]) : '',
+    };
+  }).filter(r => r.time && r.price);
+
+  console.log('Parsed valid rows:', parsed.length, '| Sample:', parsed[0]);
+
+  if (!parsed.length) { setDropState('error', '⚠️ לא הצלחתי לפרסר שורות תקינות. בדוק פורמט שעה/שער'); return; }
+
+  parsed.sort((a,b) => a.time.localeCompare(b.time));
+
+  // Group by minute
+  const byMin = {};
+  parsed.forEach(r => {
+    if (!byMin[r.time]) byMin[r.time] = { prices:[], vals:[] };
+    byMin[r.time].prices.push(r.price);
+    byMin[r.time].vals.push(r.val);
+  });
+  const newTimes  = Object.keys(byMin).sort();
+  const newPrices = newTimes.map(t => byMin[t].prices[byMin[t].prices.length - 1]);
+  let cumSum = 0;
+  const newCumulative = newTimes.map(t => {
+    const s = byMin[t].vals.reduce((a,b) => a+b, 0);
+    cumSum += s;
+    return parseFloat((cumSum / 1000).toFixed(1));
+  });
+
+  console.log('Time points:', newTimes.length, '| Range:', newTimes[0], '–', newTimes[newTimes.length-1]);
+
+  // Build trade data with qty + val per participant
+  const newTradeData = {};
+  const allNames = [...new Set(parsed.flatMap(r => [r.buyer, r.seller]).filter(Boolean))];
+  console.log('Participants:', allNames);
+  allNames.forEach(name => {
+    newTradeData[name] = parsed
+      .filter(r => r.buyer === name || r.seller === name)
+      .map(r => ({
+        time: r.time, price: r.price, qty: r.qty, val: r.val,
+        type: r.buyer === name ? 'buy' : 'sell',
+        counterparty: r.buyer === name ? r.seller : r.buyer,
+      }));
+  });
+
+  // Update global arrays in-place
+  times.length = 0;      times.push(...newTimes);
+  prices.length = 0;     prices.push(...newPrices);
+  cumulative.length = 0; cumulative.push(...newCumulative);
+  Object.keys(allTradeData).forEach(k => delete allTradeData[k]);
+  Object.assign(allTradeData, newTradeData);
+
+  // Stats bar
+  const open = newPrices[0], close = newPrices[newPrices.length-1];
+  const high = Math.max(...newPrices), low = Math.min(...newPrices);
+  const chg = ((close - open) / open * 100).toFixed(2);
+  const chgCls = close >= open ? 'green' : 'red';
+  document.getElementById('statsRow').innerHTML = `
+    <div class="stat-card dark"><div class="label">פתיחה</div><div class="value">${open.toLocaleString()}</div></div>
+    <div class="stat-card ${chgCls}"><div class="label">סגירה</div><div class="value">${close.toLocaleString()}</div></div>
+    <div class="stat-card green"><div class="label">שיא</div><div class="value">${high.toLocaleString()}</div></div>
+    <div class="stat-card red"><div class="label">שפל</div><div class="value">${low.toLocaleString()}</div></div>
+    <div class="stat-card ${chgCls}"><div class="label">שינוי</div><div class="value">${chg}%</div></div>`;
+
+  // Rebuild dropdowns
+  [1, 2].forEach(acc => {
+    const sel = document.getElementById('name' + acc);
+    sel.innerHTML = '<option value="">— בחר חשבון —</option>';
+    allNames.forEach(name => {
+      const opt = document.createElement('option');
+      opt.value = name; opt.textContent = name;
+      sel.appendChild(opt);
+    });
+  });
+
+  trades[1] = []; trades[2] = [];
+  renderTradeList(1); renderTradeList(2);
+  renderSummaryTable();
+  redrawChart();
+  redrawCumulChart();
+
+  const t0 = newTimes[0], t1 = newTimes[newTimes.length-1];
+  setDropState('success',
+    `✅ טעון בהצלחה — ${parsed.length.toLocaleString()} שורות | ${t0}–${t1} | ${allNames.length} משתתפים: ${allNames.join(', ')}`);
+
+  } catch(err) {
+    console.error('processWorkbook error:', err);
+    setDropState('error', '⚠️ שגיאה בעיבוד הקובץ: ' + err.message);
+  }
+}
+
+function setDropState(state, msg) {
+  const dz = document.getElementById('dropZone');
+  dz.className = 'drop-zone ' + (state || '');
+  dz.querySelector('.dz-text').innerHTML = `<strong>${msg}</strong>`;
+  if (state === 'success' || state === 'error') {
+    setTimeout(() => {
+      dz.className = 'drop-zone';
+      dz.querySelector('.dz-text').innerHTML = '<strong>גרור קובץ Excel / CSV לכאן לעדכון הגרף</strong>לחץ לבחירת קובץ — נתמך: .xlsx, .xls, .csv';
+    }, 4000);
+  }
+}
+
+function handleFile(file) {
+  if (!file) return;
+  setDropState('', `⏳ טוען: ${file.name} (${(file.size/1024).toFixed(0)}KB)…`);
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, { type: 'array', cellDates: false });
+      console.log('Sheets:', wb.SheetNames);
+      processWorkbook(wb);
+    } catch(err) {
+      console.error('handleFile error:', err);
+      setDropState('error', '⚠️ שגיאה: ' + err.message);
+    }
+  };
+  reader.onerror = () => setDropState('error', '⚠️ שגיאה בקריאת הקובץ');
+  reader.readAsArrayBuffer(file);
+}
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+// Extracted chart draw functions for reuse after file load
+function redrawVolumeChart() {
+  const volColors = volumes.map((_, i) => i === 0 ? '#3498db' : (prices[i] >= prices[i-1] ? '#27ae60' : '#e74c3c'));
+  Plotly.react('volumeChart', [{
+    type: 'bar', x: times, y: volumes, name: 'מחזור',
+    marker: { color: volColors, opacity: 0.75 },
+    hovertemplate: '<b>%{x}</b><br>מחזור: %{y:,.0f} אלפי ₪<extra></extra>'
+  }], {
+    font: { family: 'Segoe UI, Arial, sans-serif', size: 12 },
+    paper_bgcolor: 'white', plot_bgcolor: '#fafafa',
+    height: 200, margin: { t: 10, r: 20, b: 50, l: 70 },
+    xaxis: { title: 'שעה', tickangle: -45, tickfont: { size: 10 }, gridcolor: '#ecf0f1', nticks: 20 },
+    yaxis: { title: "אלפי ₪", tickformat: ',', gridcolor: '#ecf0f1' },
+    showlegend: false, bargap: 0.1,
+  }, { responsive: true, displayModeBar: false });
+}
+
+function redrawCumulChart() {
+  const last = cumulative[cumulative.length - 1];
+  Plotly.react('cumulChart', [{
+    type: 'scatter', mode: 'lines', x: times, y: cumulative,
+    name: 'תמורה מצטברת',
+    line: { color: '#2980b9', width: 2.5, shape: 'spline' },
+    fill: 'tozeroy', fillcolor: 'rgba(52,152,219,0.18)',
+    hovertemplate: '<b>%{x}</b><br>תמורה מצטברת: ₪%{y:,.0f} אלפי<extra></extra>'
+  }], {
+    font: { family: 'Segoe UI, Arial, sans-serif', size: 12 },
+    paper_bgcolor: 'white', plot_bgcolor: '#fafafa',
+    height: 230, margin: { t: 10, r: 20, b: 50, l: 80 },
+    xaxis: { title: 'שעה', tickangle: -45, tickfont: { size: 10 }, gridcolor: '#ecf0f1', nticks: 20, showgrid: true },
+    yaxis: { title: "אלפי ₪", tickformat: ',', gridcolor: '#ecf0f1', showgrid: true, ticksuffix: 'K' },
+    showlegend: false,
+    annotations: [{
+      x: times[times.length - 1], y: last,
+      text: `<b>סה"כ: ₪${(last/1000).toFixed(1)}M</b>`,
+      showarrow: true, arrowhead: 2, arrowcolor: '#2980b9',
+      ax: -60, ay: -30,
+      font: { size: 12, color: '#2471a3' },
+      bgcolor: 'rgba(255,255,255,0.85)', bordercolor: '#2980b9', borderwidth: 1, borderpad: 4
+    }]
+  }, { responsive: true, displayModeBar: false });
+}
+
+redrawCumulChart();
+</script>
+</body>
+</html>

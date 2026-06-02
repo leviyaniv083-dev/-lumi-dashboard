@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: lumi-dashboard
+    env: node
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: SYMBOL
+        value: LUMI.TA
